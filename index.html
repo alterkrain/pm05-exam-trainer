@@ -582,7 +582,7 @@ button, input, select, textarea { font: inherit; }
     <dl class="hud__stats">
       <div class="stat stat--ticket"><dt>Билет</dt><dd class="mono" id="hudTicket">#ПМ05-0000</dd></div>
       <div class="stat stat--timer" id="timerBox"><dt id="timerLabel">Осталось</dt><dd class="mono" id="hudTimer">01:30:00</dd></div>
-      <div class="stat stat--mistakes" id="mistakesBox"><dt>Ошибки</dt><dd class="mono" id="hudMistakes">0</dd></div>
+      <div class="stat stat--mistakes" id="pointsBox"><dt>Баллы</dt><dd class="mono" id="hudPoints">0 / 340</dd></div>
       <div class="stat stat--progress">
         <dt>Прогресс</dt>
         <dd><span class="stat__pct mono" id="hudProgressPct">0%</span><span class="stat__frac mono" id="hudProgressFrac">0 из 34</span></dd>
@@ -619,7 +619,7 @@ button, input, select, textarea { font: inherit; }
       <dl class="level-stats">
         <div><dt>Заданий</dt><dd class="mono" id="statTotal">5</dd></div>
         <div><dt>Решено</dt><dd class="mono" id="statSolved">0 из 5</dd></div>
-        <div><dt>Ошибки этапа</dt><dd class="mono" id="statMistakes">0</dd></div>
+        <div><dt>Баллы этапа</dt><dd class="mono" id="statPoints">0 / 50</dd></div>
         <div class="level-stats__link" id="statCardLink" hidden><a href="#finalCard" id="linkToCard">Итоговая карточка</a></div>
       </dl>
     </header>
@@ -638,7 +638,7 @@ button, input, select, textarea { font: inherit; }
       <span class="early-finish__icon" id="earlyFinishIcon" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.6"/><path d="M8 4.8v3.4l2.2 1.4"/></svg></span>
       <div class="early-finish__text">
         <p class="early-finish__title" id="earlyFinishTitle">Досрочное завершение экзамена</p>
-        <p class="early-finish__note" id="earlyFinishNote">Можно завершить билет до истечения 01:30:00. За каждое нерешённое задание начисляется +1 штрафная ошибка.</p>
+        <p class="early-finish__note" id="earlyFinishNote">Можно завершить билет до истечения 01:30:00. Нерешённые задания принесут 0 баллов.</p>
       </div>
       <button class="key" id="btnFinishEarlyBottom" type="button">Завершить экзамен досрочно</button>
     </div>
@@ -687,8 +687,8 @@ button, input, select, textarea { font: inherit; }
     <div class="finish-summary" aria-label="Расчёт досрочного завершения">
       <div class="finish-metric"><span class="finish-metric__label">Решено</span><strong class="finish-metric__value mono" id="dlgFinishSolved">0 из 34</strong></div>
       <div class="finish-metric"><span class="finish-metric__label">Осталось нерешённых</span><strong class="finish-metric__value mono" id="dlgFinishUnsolved">34</strong></div>
-      <div class="finish-metric"><span class="finish-metric__label">Штраф за нерешённые</span><strong class="finish-metric__value finish-metric__value--penalty mono" id="dlgFinishPenalty">+34</strong></div>
-      <div class="finish-metric"><span class="finish-metric__label">Итого ошибок</span><strong class="finish-metric__value mono" id="dlgFinishTotal">34</strong></div>
+      <div class="finish-metric"><span class="finish-metric__label">Потеря на нерешённых</span><strong class="finish-metric__value finish-metric__value--penalty mono" id="dlgFinishPenalty">−340</strong></div>
+      <div class="finish-metric"><span class="finish-metric__label">Баллы при завершении</span><strong class="finish-metric__value mono" id="dlgFinishTotal">0 / 340</strong></div>
     </div>
     <p class="finish-warning" id="dlgFinishWarning"></p>
     <p id="dlgFinishNote">После подтверждения билет будет сдан, таймер остановится, ввод ответов и кнопки проверки заблокируются. Откроется итоговая карточка студента на Уровне 5.</p>
@@ -707,10 +707,16 @@ button, input, select, textarea { font: inherit; }
   'use strict';
 
   /* ===== Константы и утилиты ===== */
-  var STORAGE_KEY = 'pm05_exam_session_v1';
+  var STORAGE_KEY = 'pm05_exam_session_v2';
   var LAST_KEY = 'pm05_last_ticket_v1';
   var EXAM_SECONDS = 5400;
   var TOTAL_TASKS = 34;
+  var POINTS_PER_TASK = 10;
+  var MAX_POINTS = TOTAL_TASKS * POINTS_PER_TASK;
+  var WRONG_PENALTY = 10;
+  var HINT_COSTS = [0, 2, 3, 5];
+  var HINT_COST_LABELS = ['', '−2 балла', '−3 балла', '−5 баллов'];
+  var HINT_TITLES = ['', 'Ступень 1 — направление', 'Ступень 2 — конкретный шаг', 'Ступень 3 — эталонный SQL'];
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -1301,7 +1307,7 @@ button, input, select, textarea { font: inherit; }
       q: 'Что произойдёт при выполнении такого UPDATE?',
       options: ['Срок увеличится у всех абонементов таблицы', 'Запрос выполнится только для первой строки', 'MySQL выдаст синтаксическую ошибку'],
       correct: 0,
-      explain: 'Без WHERE под условие попадают все строки, поэтому months увеличится у всей таблицы. В SQL-песочнице ПМ.05 такой запрос блокируется и даёт +1 ошибку.'
+      explain: 'Без WHERE под условие попадают все строки, поэтому months увеличится у всей таблицы. В SQL-песочнице ПМ.05 такой запрос блокируется и даёт штраф −10 баллов.'
     },
     {
       id: 'L3-S07', kind: 'solo', domain: 'pc_db', topic: 'вывод image',
@@ -1749,7 +1755,7 @@ button, input, select, textarea { font: inherit; }
     return ticket;
   }
   function normalizeState(s) {
-    if (!s || typeof s !== 'object' || s.version !== 1 || !s.ticket || !s.ticket.ids) return null;
+    if (!s || typeof s !== 'object' || s.version !== 2 || !s.ticket || !s.ticket.ids) return null;
     for (var i = 0; i < LEVELS.length; i++) {
       var l = LEVELS[i];
       var arr = s.ticket.ids[l.n];
@@ -1759,13 +1765,14 @@ button, input, select, textarea { font: inherit; }
     if (typeof s.startedAt !== 'number' || typeof s.endTimestamp !== 'number') return null;
     if (!DOMAINS[s.ticket.matryoshkaDomain]) return null;
     var st = Object.assign({
-      version: 1, finishedAt: null, examSubmitted: false, unsolvedPenalty: 0, mistakes: 0, mistakesByLevel: {}, solved: {}, answers: {}, hints: {},
+      version: 2, finishedAt: null, examSubmitted: false, unsolvedPenalty: 0, penalties: {}, solved: {}, answers: {}, hints: {},
       student: { name: '', group: '' }, currentLevel: 1, selected: {}, timeUp: false, xp: 0
     }, s);
+    st.version = 2;
+    delete st.mistakes;
+    delete st.mistakesByLevel;
     st.ticket.optionOrder = st.ticket.optionOrder || {};
     applyLevel5AnswerPattern(st.ticket, false);
-    st.mistakesByLevel = st.mistakesByLevel || {};
-    LEVELS.forEach(function (l) { if (typeof st.mistakesByLevel[l.n] !== 'number') st.mistakesByLevel[l.n] = 0; });
     st.student = Object.assign({ name: '', group: '' }, st.student || {});
     st.selected = st.selected || {};
     st.solved = st.solved || {};
@@ -1825,7 +1832,15 @@ button, input, select, textarea { font: inherit; }
         st.sql[tid] = clean;
       });
     }
-    st.mistakes = Number(st.mistakes) || 0;
+    st.penalties = {};
+    if (s.penalties && typeof s.penalties === 'object') {
+      var ticketIds = allIdsOfTicket(st.ticket);
+      Object.keys(s.penalties).forEach(function (tid) {
+        if (!BANK_BY_ID[tid] || ticketIds.indexOf(tid) === -1) return;
+        var val = Number(s.penalties[tid]);
+        if (isFinite(val) && val > 0) st.penalties[tid] = clamp(Math.floor(val), 0, POINTS_PER_TASK);
+      });
+    }
     st.currentLevel = clamp(Number(st.currentLevel) || 1, 1, 5);
     st.timeUp = !!st.timeUp;
     if (st.finishedAt !== null && typeof st.finishedAt !== 'number') st.finishedAt = null;
@@ -1855,9 +1870,8 @@ button, input, select, textarea { font: inherit; }
     var ticket = buildTicket();
     var now = Date.now();
     state = {
-      version: 1, ticket: ticket, startedAt: now, endTimestamp: now + EXAM_SECONDS * 1000, finishedAt: null,
-      examSubmitted: false, unsolvedPenalty: 0,
-      mistakes: 0, mistakesByLevel: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, solved: {}, answers: {}, hints: {}, m3: {}, sql: {}, xp: 0,
+      version: 2, ticket: ticket, startedAt: now, endTimestamp: now + EXAM_SECONDS * 1000, finishedAt: null,
+      examSubmitted: false, unsolvedPenalty: 0, penalties: {}, solved: {}, answers: {}, hints: {}, m3: {}, sql: {}, xp: 0,
       student: { name: '', group: '' }, currentLevel: 1, selected: {}, timeUp: false
     };
     writeLastTicket(ticket);
@@ -1877,10 +1891,33 @@ button, input, select, textarea { font: inherit; }
   function solvedInLevel(n) {
     return state.ticket.ids[n].filter(function (id) { return !!state.solved[id]; }).length;
   }
-  function gradeInfo(m) {
-    if (m <= 4) return { mark: '5', label: 'Отлично', tone: 'ok', scaleKey: '5' };
-    if (m <= 9) return { mark: '4', label: 'Хорошо', tone: 'ok', scaleKey: '4' };
-    if (m <= 15) return { mark: '3', label: 'Удовлетворительно', tone: 'warn', scaleKey: '3' };
+  function taskPenalty(taskId) {
+    var val = state && state.penalties ? Number(state.penalties[taskId]) : 0;
+    return isFinite(val) ? clamp(Math.floor(val), 0, POINTS_PER_TASK) : 0;
+  }
+  function taskMaxPoints(taskId) {
+    return Math.max(0, POINTS_PER_TASK - taskPenalty(taskId));
+  }
+  function taskPoints(taskId) {
+    return state && state.solved[taskId] ? taskMaxPoints(taskId) : 0;
+  }
+  function levelPoints(n) {
+    var ids = (state && state.ticket && state.ticket.ids[n]) || [];
+    return ids.reduce(function (sum, id) { return sum + taskPoints(id); }, 0);
+  }
+  function totalPoints() {
+    return LEVELS.reduce(function (sum, l) { return sum + levelPoints(l.n); }, 0);
+  }
+  function potentialPoints() {
+    return allIdsOfTicket(state.ticket).reduce(function (sum, id) { return sum + taskMaxPoints(id); }, 0);
+  }
+  function ratingPct(points) {
+    return Math.round(points / MAX_POINTS * 1000) / 10;
+  }
+  function gradeInfo(points) {
+    if (points >= 300) return { mark: '5', label: 'Отлично', tone: 'ok', scaleKey: '5' };
+    if (points >= 250) return { mark: '4', label: 'Хорошо', tone: 'ok', scaleKey: '4' };
+    if (points >= 190) return { mark: '3', label: 'Удовлетворительно', tone: 'warn', scaleKey: '3' };
     return { mark: 'Пересдача', label: 'Пересдача', tone: 'retake', scaleKey: 'retake' };
   }
   function isExamLocked() {
@@ -1889,23 +1926,29 @@ button, input, select, textarea { font: inherit; }
   function earlyFinishStats() {
     var solved = solvedCount();
     var unsolved = Math.max(0, TOTAL_TASKS - solved);
-    var current = Number(state.mistakes) || 0;
-    return { solved: solved, unsolved: unsolved, current: current, total: current + unsolved };
+    var points = totalPoints();
+    return {
+      solved: solved, unsolved: unsolved, points: points, maxPoints: MAX_POINTS,
+      rating: ratingPct(points), lostUnsolved: unsolved * POINTS_PER_TASK
+    };
   }
-  function addMistake(level, delta) {
-    if (isExamLocked()) return state.mistakes;
-    delta = delta || 1;
-    level = Number(level) || 1;
-    state.mistakes += delta;
-    state.mistakesByLevel[level] = (state.mistakesByLevel[level] || 0) + delta;
+  function addPenalty(taskId, delta) {
+    if (isExamLocked() || !BANK_BY_ID[taskId]) return 0;
+    delta = Math.max(0, Math.floor(Number(delta) || 0));
+    if (!delta) return 0;
+    var before = taskPenalty(taskId);
+    var after = Math.min(POINTS_PER_TASK, before + delta);
+    if (after === before) return 0;
+    state.penalties[taskId] = after;
     saveState();
     renderHud();
-    if (state.currentLevel === level) {
-      var sm = $('#statMistakes');
-      if (sm) sm.textContent = String(state.mistakesByLevel[level]);
+    var lvl = LEVEL_BY_N[state.currentLevel];
+    if (lvl) {
+      var sp = $('#statPoints');
+      if (sp) sp.textContent = levelPoints(lvl.n) + ' / ' + (lvl.count * POINTS_PER_TASK);
     }
     renderFinalCard();
-    return state.mistakes;
+    return after - before;
   }
   function setSolved(taskId, solved) {
     if (isExamLocked() || !BANK_BY_ID[taskId]) return;
@@ -1919,13 +1962,6 @@ button, input, select, textarea { font: inherit; }
     var now = Date.now();
     var stats = earlyFinishStats();
     var y = stats.unsolved;
-    if (y > 0) {
-      LEVELS.forEach(function (l) {
-        var missing = l.count - solvedInLevel(l.n);
-        if (missing > 0) state.mistakesByLevel[l.n] = (state.mistakesByLevel[l.n] || 0) + missing;
-      });
-    }
-    state.mistakes += y;
     state.unsolvedPenalty = y;
     state.examSubmitted = true;
     state.finishedAt = now;
@@ -1945,9 +1981,10 @@ button, input, select, textarea { font: inherit; }
       if (title) { title.setAttribute('tabindex', '-1'); title.focus({ preventScroll: true }); }
     }
     var pa = document.getElementById('pageAnnounce');
+    var done = earlyFinishStats();
     if (pa) pa.textContent = y > 0
-      ? 'Экзамен завершён досрочно: начислено ' + y + ' штрафных ошибок, итоговое число ошибок ' + state.mistakes + '. Итоговая карточка студента открыта.'
-      : 'Экзамен завершён: все ' + TOTAL_TASKS + ' заданий выполнены. Итоговая карточка студента открыта.';
+      ? 'Экзамен завершён досрочно: нерешённых заданий — ' + y + ', итоговые баллы ' + done.points + ' из ' + MAX_POINTS + '. Итоговая карточка студента открыта.'
+      : 'Экзамен завершён: все ' + TOTAL_TASKS + ' заданий выполнены, итоговые баллы ' + done.points + ' из ' + MAX_POINTS + '. Итоговая карточка студента открыта.';
     return true;
   }
   function maybeAutoSubmit() {
@@ -2518,6 +2555,19 @@ button, input, select, textarea { font: inherit; }
     else total = traceCalcCount(t.rows, t.total.expr);
     return { cell: cell, total: total };
   }
+  function l1TotalPhrase(t, exprText) {
+    var expr = String(t.total.expr);
+    if (t.total.op === 'SUM') return (expr.indexOf('*') !== -1 ? 'сумма произведений ' : 'сумма значений ') + exprText + ' по всем строкам';
+    if (t.total.op === 'MAX') return 'максимальное значение ' + exprText + ' среди всех строк';
+    if (t.total.op === 'AVG') return 'среднее арифметическое значений ' + exprText + ' по всем строкам (сумма значений ' + exprText + ', делённая на количество строк)';
+    return 'количество строк, где выполняется условие ' + exprText;
+  }
+  function l1TotalHTML(t) {
+    return l1TotalPhrase(t, '<code class="inline">' + esc(String(t.total.expr)) + '</code>');
+  }
+  function l1TotalPlain(t) {
+    return l1TotalPhrase(t, String(t.total.expr));
+  }
   function fmtNum(n) {
     if (Math.abs(n - Math.round(n)) < 1e-9) return String(Math.round(n));
     return String(Math.round(n * 100) / 100);
@@ -2749,7 +2799,7 @@ button, input, select, textarea { font: inherit; }
           '<p class="field__help" id="' + cellId + '-help">Строка «' + esc(rowLabel) + '»: <code class="inline">' + esc(t.cell.expr) + '</code></p></div>' +
         '<div class="field"><label for="' + totalId + '">Итог «' + esc(t.total.label) + '»</label>' +
           '<input class="input" id="' + totalId + '" name="total" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="' + esc(totalVal) + '" aria-describedby="' + totalId + '-help ' + fbId + '"' + dis + '>' +
-          '<p class="field__help" id="' + totalId + '-help"><code class="inline">' + esc(t.total.op + '(' + t.total.expr + ')') + '</code> по всем строкам</p></div>' +
+          '<p class="field__help" id="' + totalId + '-help">Как считать итог: ' + l1TotalHTML(t) + '.</p></div>' +
       '</div>';
     if (solved) {
       html += '<div class="feedback feedback--ok" id="' + fbId + '" role="status" tabindex="-1">' +
@@ -2953,7 +3003,7 @@ button, input, select, textarea { font: inherit; }
     var ans = state.answers[taskId] || {};
     if (t.mech === '2.1' || t.mech === '2.3') {
       if (ans.choice === undefined || ans.choice === null || ans.choice === '') {
-        showInlineFeedback(taskId, 'bad', 'Выберите ответ.', 'Отметьте один из вариантов ответа и нажмите «Ответить». Ошибка не начислена.');
+        showInlineFeedback(taskId, 'bad', 'Выберите ответ.', 'Отметьте один из вариантов ответа и нажмите «Ответить». Штраф не начислен.');
         var r = document.querySelector('#taskSheet input[name="choice-' + taskId + '"]');
         if (r) r.focus();
         return;
@@ -2967,7 +3017,7 @@ button, input, select, textarea { font: inherit; }
       var noD = ans.dchoice === undefined || ans.dchoice === null || ans.dchoice === '';
       var noF = ans.fk === undefined || ans.fk === null || ans.fk === '';
       if (noD || noF) {
-        showInlineFeedback(taskId, 'bad', 'Ответ неполный.', 'Выберите схему декомпозиции и размещение FOREIGN KEY. Ошибка не начислена.');
+        showInlineFeedback(taskId, 'bad', 'Ответ неполный.', 'Выберите схему декомпозиции и размещение FOREIGN KEY. Штраф не начислен.');
         var target = document.querySelector('#taskSheet input[name="' + (noD ? 'decomp' : 'fk') + '-' + taskId + '"]');
         if (target) target.focus();
         return;
@@ -2987,7 +3037,7 @@ button, input, select, textarea { font: inherit; }
       var assign = ans.assign || {};
       var missing = t.fields.filter(function (f) { return !assign[f.name] || t.tables.indexOf(assign[f.name]) === -1; });
       if (missing.length) {
-        showInlineFeedback(taskId, 'bad', 'Ответ неполный.', 'Распределите все поля по таблицам: не выбрано полей: ' + missing.length + '. Ошибка не начислена.');
+        showInlineFeedback(taskId, 'bad', 'Ответ неполный.', 'Распределите все поля по таблицам: не выбрано полей: ' + missing.length + '. Штраф не начислен.');
         var firstBtn = document.querySelector('#taskSheet .assign-row[data-assign-row="' + missing[0].name + '"] .assign-btn');
         if (firstBtn) firstBtn.focus();
         return;
@@ -3560,7 +3610,7 @@ button, input, select, textarea { font: inherit; }
       }
     }
     var hint = m3FieldHint(t, key, raw);
-    if (left <= 0) hint += ' Бесплатные попытки исчерпаны — дальше проверяйте общей кнопкой «Проверить ответ» внизу: ошибка начислит +1.';
+    if (left <= 0) hint += ' Бесплатные попытки исчерпаны — дальше проверяйте общей кнопкой «Проверить ответ» внизу: ошибка снимет 10 баллов за задание.';
     else hint += ' Осталось бесплатных попыток: ' + left + ' из 2.';
     m3SetFieldMsg(taskId, key, 'error', hint);
     if (input) input.focus();
@@ -3581,7 +3631,7 @@ button, input, select, textarea { font: inherit; }
           var el = document.getElementById('m3-' + taskId + '-' + f.key);
           if (el) el.setAttribute('aria-invalid', 'true');
         });
-        showInlineFeedback(taskId, 'bad', 'Ответ неполный.', 'Заполните все пропуски: пустых полей ' + missing.length + ' из ' + fields.length + '. Ошибка не начислена.');
+        showInlineFeedback(taskId, 'bad', 'Ответ неполный.', 'Заполните все пропуски: пустых полей ' + missing.length + ' из ' + fields.length + '. Штраф не начислен.');
         var firstEl = document.getElementById('m3-' + taskId + '-' + missing[0].key);
         if (firstEl) firstEl.focus();
         return;
@@ -3610,7 +3660,7 @@ button, input, select, textarea { font: inherit; }
       }
       registerWrong(taskId, hints.join(' '), 3);
     } catch (e) {
-      showInlineFeedback(taskId, 'bad', 'Не удалось проверить ответ.', 'Проверьте ввод в пропусках: используйте код PHP/SQL и числа без посторонних символов. Ошибка не начислена.');
+      showInlineFeedback(taskId, 'bad', 'Не удалось проверить ответ.', 'Проверьте ввод в пропусках: используйте код PHP/SQL и числа без посторонних символов. Штраф не начислен.');
     }
   }
   function clearFeedback(taskId) {
@@ -3632,12 +3682,13 @@ button, input, select, textarea { font: inherit; }
   }
   function registerWrong(taskId, hint, level) {
     if (isExamLocked()) return;
-    addMistake(level || state.currentLevel || 1, 1);
+    var applied = addPenalty(taskId, WRONG_PENALTY);
     var fb = document.getElementById('ans-' + taskId + '-feedback');
     if (!fb) return;
+    var title = applied > 0 ? 'Ответ неверный. Штраф −' + applied + ' баллов.' : 'Ответ неверный. Штраф по заданию уже исчерпан.';
     fb.className = 'feedback feedback--bad';
     fb.setAttribute('role', 'alert');
-    fb.innerHTML = feedbackInner('bad', 'Ответ неверный. Начислена 1 ошибка.', hint + ' Счётчик ошибок: ' + state.mistakes + '.');
+    fb.innerHTML = feedbackInner('bad', title, hint + ' Баллы за задание: ' + taskMaxPoints(taskId) + ' из ' + POINTS_PER_TASK + '.');
     fb.setAttribute('tabindex', '-1');
     fb.focus({ preventScroll: true });
   }
@@ -3688,7 +3739,7 @@ button, input, select, textarea { font: inherit; }
       if (totalNum === null) invalid.push({ el: totalEl, label: 'Итог „' + t.total.label + '“' });
       if (invalid.length) {
         invalid.forEach(function (x) { if (x.el) x.el.setAttribute('aria-invalid', 'true'); });
-        showInlineFeedback(taskId, 'bad', 'Проверьте ввод.', 'В поле «' + invalid[0].label + '» нужно ввести число, например 300000. Ошибка не начислена.');
+        showInlineFeedback(taskId, 'bad', 'Проверьте ввод.', 'В поле «' + invalid[0].label + '» нужно ввести число, например 300000. Штраф не начислен.');
         if (invalid[0].el) invalid[0].el.focus();
         return;
       }
@@ -3699,7 +3750,7 @@ button, input, select, textarea { font: inherit; }
       if (cellEl && !cellOk) cellEl.setAttribute('aria-invalid', 'true');
       if (totalEl && !totalOk) totalEl.setAttribute('aria-invalid', 'true');
       var cellDesc = 'ячейку «' + t.cell.label + '» (строка «' + t.rows[0][DOMAINS[t.domain].labelKey] + '», выражение ' + t.cell.expr + ')';
-      var totalDesc = 'итог «' + t.total.label + '» (' + t.total.op + '(' + t.total.expr + ') по всем строкам)';
+      var totalDesc = 'итог «' + t.total.label + '» (' + l1TotalPlain(t) + ')';
       var hint;
       if (!cellOk && !totalOk) hint = 'Пересчитайте ' + cellDesc + ', затем ' + totalDesc + '.';
       else if (!cellOk) hint = 'Итог верен, а ячейка нет: пересчитайте ' + cellDesc + '.';
@@ -3709,7 +3760,7 @@ button, input, select, textarea { font: inherit; }
     }
     var a = state.answers[taskId] || {};
     if (a.choice === undefined || a.choice === null || a.choice === '') {
-      showInlineFeedback(taskId, 'bad', 'Выберите ответ.', 'Отметьте один из вариантов ответа и нажмите «Ответить». Ошибка не начислена.');
+      showInlineFeedback(taskId, 'bad', 'Выберите ответ.', 'Отметьте один из вариантов ответа и нажмите «Ответить». Штраф не начислен.');
       var firstRadio = document.querySelector('#taskSheet input[name="choice-' + taskId + '"]');
       if (firstRadio) firstRadio.focus();
       return;
@@ -5175,7 +5226,7 @@ button, input, select, textarea { font: inherit; }
     if (info.hasSelect) {
       var cmp = sqlCompareResults(lastResult, info.result, info.ordered);
       if (cmp.ok) return { ok: true, title: 'Верно. SQL-миссия решена.', text: 'Результат выборки совпадает с эталонным запросом: столбцы, строки и порядок сортировки верны.' };
-      return { ok: false, title: 'Результат не совпадает с заданием. Начислена 1 ошибка.', text: cmp.text + ' Проверьте список столбцов и псевдонимы AS, условия WHERE/HAVING, сортировку ORDER BY и группировку GROUP BY. При необходимости откройте подсказку или сбросьте песочницу.' };
+      return { ok: false, title: 'Результат не совпадает с заданием. Штраф −' + WRONG_PENALTY + ' баллов.', text: cmp.text + ' Проверьте список столбцов и псевдонимы AS, условия WHERE/HAVING, сортировку ORDER BY и группировку GROUP BY. При необходимости откройте подсказку или сбросьте песочницу.' };
     }
     if (sqlDbSignature(db) === info.dbSig) {
       var notes = {
@@ -5186,7 +5237,7 @@ button, input, select, textarea { font: inherit; }
       };
       return { ok: true, title: 'Верно. SQL-миссия решена.', text: notes[info.last.type] || 'Состояние базы соответствует заданию.' };
     }
-    return { ok: false, title: 'База данных не соответствует заданию. Начислена 1 ошибка.', text: l4DbMismatchText(t, db, info) + ' При необходимости сбросьте песочницу и выполните запрос заново.' };
+    return { ok: false, title: 'База данных не соответствует заданию. Штраф −' + WRONG_PENALTY + ' баллов.', text: l4DbMismatchText(t, db, info) + ' При необходимости сбросьте песочницу и выполните запрос заново.' };
   }
   function l4HintTable(t) {
     var m = /(?:create\s+table(?:\s+if\s+not\s+exists)?|insert\s+into|update|delete\s+from)\s+`?([a-z_][a-z0-9_]*)`?/i.exec(t.ref);
@@ -5196,34 +5247,67 @@ button, input, select, textarea { font: inherit; }
   function l4Hints(t) {
     var tbl = l4HintTable(t), d = t.diff, ref = t.ref, h1 = '', h2 = '';
     if (d === 1) {
-      h1 = 'Создайте таблицу ' + tbl + ' оператором CREATE TABLE ' + tbl + ' (...). Перечислите все столбцы из условия в том же порядке и завершите запрос точкой с запятой.';
-      h2 = 'Проверьте типы и ограничения: id INT PRIMARY KEY AUTO_INCREMENT; денежные поля — DECIMAL(10,2) NOT NULL; текстовые — VARCHAR(...) NOT NULL; для image обязательно DEFAULT NULL.';
+      var dom = DOMAINS[t.domain];
+      var colNames = dom ? dom.cols.map(function (c) { return c[0]; }).join(', ') : 'столбцы из условия';
+      h1 = 'Определите одну сущность и опишите её отдельной таблицей: какие поля обязательны, где нужен первичный ключ с автоинкрементом и какое поле может остаться пустым.';
+      h2 = 'Каркас: CREATE TABLE ' + tbl + ' (…); столбцы по порядку: ' + colNames + '. Для id нужны PRIMARY KEY и AUTO_INCREMENT, для денежных полей — DECIMAL(10,2), для image — DEFAULT NULL, для остальных обязательных — NOT NULL.';
     } else if (d === 2) {
-      h1 = 'Добавьте строки одной командой INSERT INTO ' + tbl + ' (список столбцов) VALUES (...), (...), ...;. Строковые значения заключайте в одинарные кавычки, числа пишите без кавычек.';
-      h2 = 'Если в условии сказано «без фото» или «NULL», столбец image не указывайте в списке столбцов или подставьте NULL. Проверьте порядок значений в каждом кортеже.';
+      var mCols = /INSERT\s+INTO\s+[a-z_][a-z0-9_]*\s*\(([^)]+)\)/i.exec(ref);
+      var colList = mCols ? mCols[1].trim() : 'столбцы из условия';
+      var rowCount = 0;
+      try { rowCount = parseSqlScript(ref)[0].rows.length; } catch (e) { rowCount = 0; }
+      h1 = 'Добавьте стартовые записи одной командой добавления данных. Строковые значения заключайте в кавычки, числа указывайте без кавычек, а отсутствие фото передавайте как NULL или не указывайте столбец image.';
+      h2 = 'Каркас: INSERT INTO ' + tbl + ' (' + colList + ') VALUES (...); нужно добавить строк: ' + rowCount + '. Для записей без фото либо ставьте NULL в image, либо не указывайте image в списке столбцов — тогда сработает DEFAULT NULL.';
     } else if (d === 3) {
-      var mId = /WHERE\s+id\s*=\s*(\d+)/i.exec(ref);
       var mUpd = /UPDATE\s+`?([a-z_][a-z0-9_]*)`?\s+SET\s+`?([a-z_][a-z0-9_]*)`?/i.exec(ref);
       var col = mUpd ? mUpd[2] : 'столбец';
-      var idv = mId ? mId[1] : '...';
-      h1 = 'Используйте UPDATE ' + tbl + ' SET ' + col + ' = ' + col + ' + 1 WHERE id = ' + idv + '; — быстрое обновление увеличивает значение на единицу только у одной строки.';
-      h2 = 'Обязательно добавьте WHERE id = ' + idv + ': без условия WHERE песочница заблокирует запрос и начислит +1 ошибку.';
+      h1 = 'Нужно изменить значение только у одной строки, не затрагивая остальные. Подумайте, какая команда изменяет данные и как ограничить её первичным ключом.';
+      h2 = 'В таблице ' + tbl + ' увеличивается столбец ' + col + ' на 1. Каркас: UPDATE ' + tbl + ' SET ' + col + ' = ' + col + ' + 1 WHERE id = …; подставьте id из условия.';
     } else if (d === 4) {
-      var dId = /WHERE\s+id\s*=\s*(\d+)/i.exec(ref);
-      h1 = 'Удалите одну строку командой DELETE FROM ' + tbl + ' WHERE id = ' + (dId ? dId[1] : '...') + ';.';
-      h2 = 'WHERE обязателен: DELETE без WHERE удалил бы всю таблицу, поэтому песочница заблокирует запрос и начислит +1 ошибку.';
+      h1 = 'Нужно удалить ровно одну запись, не всю таблицу. Подумайте о команде удаления строк и обязательном ограничении по первичному ключу.';
+      h2 = 'Удаление выполняется из таблицы ' + tbl + '. Каркас: DELETE FROM ' + tbl + ' WHERE id = …; подставьте id из условия.';
     } else if (d === 5) {
-      h1 = 'Начните с SELECT нужных столбцов FROM ' + tbl + ' и добавьте условия из формулировки: WHERE, LIKE, ORDER BY, LIMIT.';
-      h2 = 'Пустые значения проверяются через IS NULL (не = NULL), подстрока — через LIKE \'%...%\', сортировка — ORDER BY столбец DESC, ограничение числа строк — LIMIT N.';
+      var m5 = /^SELECT\s+(.+?)\s+FROM\s+([a-z_][a-z0-9_]*)(?:\s+WHERE\s+(.+?))?(?:\s+ORDER BY\s+(.+?))?(?:\s+LIMIT\s+(\d+))?;?$/i.exec(ref);
+      h1 = 'Нужно построить выборку строк из одной таблицы. Определите, какие столбцы вывести и какие условие, сортировка или ограничение количества строк указаны в формулировке.';
+      if (m5) {
+        var parts5 = ['вывести столбцы: ' + m5[1], 'таблица: ' + m5[2]];
+        if (m5[3]) parts5.push('условие отбора: ' + m5[3]);
+        if (m5[4]) parts5.push('сортировка: ' + m5[4]);
+        if (m5[5]) parts5.push('ограничение строк: LIMIT ' + m5[5]);
+        h2 = 'Что должно войти в запрос: ' + parts5.join('; ') + '.';
+        if (m5[3] && /IS\s+NULL/i.test(m5[3])) h2 += ' Для пустого значения используйте IS NULL, а не = NULL.';
+        if (m5[3] && /LIKE/i.test(m5[3])) h2 += ' Для поиска подстроки используйте оператор LIKE.';
+      } else {
+        h2 = 'Выберите нужные столбцы из таблицы ' + tbl + ' и последовательно добавьте условие, сортировку и LIMIT из формулировки.';
+      }
     } else if (d === 6) {
-      h1 = 'Используйте агрегатную функцию SUM / MAX / AVG / COUNT от нужного выражения и задайте псевдоним через AS, как указано в условии.';
-      h2 = 'Выражение внутри агрегата может быть произведением: например, SUM(price * months) или MAX(rate * days). Условие WHERE выполняется до агрегата и не требует GROUP BY.';
+      var m6 = /^SELECT\s+(SUM|MAX|AVG|COUNT)\s*\((.+?)\)\s+AS\s+([a-z_][a-z0-9_]*)\s+FROM\s+([a-z_][a-z0-9_]*)(?:\s+WHERE\s+(.+?))?;?$/i.exec(ref);
+      h1 = 'Нужно посчитать один сводный показатель по таблице. Определите подходящую агрегатную функцию, выражение внутри неё и псевдоним из условия.';
+      if (m6) {
+        h2 = 'Функция: ' + m6[1].toUpperCase() + '; выражение внутри: ' + m6[2] + '; псевдоним: AS ' + m6[3] + '; таблица: ' + m6[4] + (m6[5] ? '; условие отбора строк: ' + m6[5] : '') + '.';
+      } else {
+        h2 = 'Подберите агрегатную функцию к выражению из условия и задайте псевдоним через AS.';
+      }
     } else if (d === 7) {
-      h1 = 'Соедините таблицы через INNER JOIN <таблица> <псевдоним> ON <условие связи>. Перед именами столбцов указывайте псевдонимы таблиц, чтобы избежать неоднозначности.';
-      h2 = 'Для поиска записей без пары используйте LEFT JOIN ... ON ... и условие WHERE <правая_таблица>.<id> IS NULL — тогда останутся только строки без совпадений.';
+      if (/LEFT\s+JOIN/i.test(ref)) {
+        var m7l = /^SELECT\s+(.+?)\s+FROM\s+([a-z_][a-z0-9_]*)\s+([a-z_][a-z0-9_]*)\s+LEFT\s+JOIN\s+([a-z_][a-z0-9_]*)\s+([a-z_][a-z0-9_]*)\s+ON\s+(.+?)\s+WHERE\s+(.+?)\s+IS\s+NULL;?$/i.exec(ref);
+        h1 = 'Нужно найти строки левой таблицы, для которых нет пары в правой. Подумайте, какой тип соединения сохранит такие строки и как проверить отсутствие совпадения.';
+        if (m7l) h2 = 'Соедините ' + m7l[2] + ' ' + m7l[3] + ' с ' + m7l[4] + ' ' + m7l[5] + ' через LEFT JOIN ON ' + m7l[6] + '; затем в WHERE проверьте ' + m7l[7] + ' IS NULL. Вывести нужно: ' + m7l[1] + '.';
+        else h2 = 'Используйте LEFT JOIN и проверку IS NULL по ключу правой таблицы.';
+      } else {
+        var m7i = /^SELECT\s+(.+?)\s+FROM\s+([a-z_][a-z0-9_]*)\s+([a-z_][a-z0-9_]*)\s+INNER\s+JOIN\s+([a-z_][a-z0-9_]*)\s+([a-z_][a-z0-9_]*)\s+ON\s+(.+?);?$/i.exec(ref);
+        h1 = 'Нужно соединить две связанные таблицы и вывести только строки с совпадением по ключу. Подумайте, какой тип соединения для этого подходит.';
+        if (m7i) h2 = 'Соедините ' + m7i[2] + ' ' + m7i[3] + ' и ' + m7i[4] + ' ' + m7i[5] + ' через INNER JOIN ON ' + m7i[6] + '; выведите столбцы: ' + m7i[1] + '.';
+        else h2 = 'Соедините таблицы через INNER JOIN по общему ключу и выведите указанные столбцы.';
+      }
     } else {
-      h1 = 'Сгруппируйте строки через GROUP BY и отфильтруйте группы через HAVING с агрегатной функцией. Если все нужные столбцы лежат в одной таблице, JOIN не требуется; иначе соедините таблицы через INNER JOIN ... ON ....';
-      h2 = 'Каждому агрегату дайте псевдоним через AS, как указано в условии (например, AS sold или AS avg_price), и сортируйте результат по этому псевдониму через ORDER BY ... DESC.';
+      var m8 = /^SELECT\s+(.+?)\s+FROM\s+(.+?)\s+GROUP BY\s+(.+?)\s+HAVING\s+(.+?)(?:\s+ORDER BY\s+(.+?))?;?$/i.exec(ref);
+      h1 = 'Нужно получить сводку по группам строк и отфильтровать сами группы, а не отдельные записи. Подумайте о группировке, агрегатных функциях и условии на агрегат.';
+      if (m8) {
+        h2 = 'Что должно войти в запрос: вывести ' + m8[1] + '; источник данных: ' + m8[2] + '; сгруппировать по ' + m8[3] + '; оставить группы, где ' + m8[4] + (m8[5] ? '; упорядочить по ' + m8[5] : '') + '.';
+      } else {
+        h2 = 'Сгруппируйте строки через GROUP BY, отберите группы через HAVING и задайте псевдонимы агрегатам.';
+      }
     }
     return [h1, h2, ref];
   }
@@ -5249,12 +5333,12 @@ button, input, select, textarea { font: inherit; }
     var hints = l4Hints(t);
     var html = '<p class="sheet__brief">' + esc(t.brief) + '</p>';
     html += '<p class="sheet__note">Уровень сложности ' + t.diff + ' из 8: ' + esc(L4_DIFF_NAMES[t.diff]) + '.';
-    if (t.diff === 3 || t.diff === 4) html += ' UPDATE и DELETE без WHERE блокируются, за такую попытку начисляется +1 ошибка.';
+    if (t.diff === 3 || t.diff === 4) html += ' UPDATE и DELETE без WHERE блокируются, за такую попытку начисляется штраф −' + WRONG_PENALTY + ' баллов.';
     html += '</p>';
     html += '<div class="sql-console"><form class="answer__form" data-task-form="' + esc(t.id) + '" data-sql-form="1" novalidate>' +
       '<div class="field"><label for="sql-input-' + esc(t.id) + '">SQL-запрос для песочницы</label>' +
       '<textarea class="input input--code sql-input" id="sql-input-' + esc(t.id) + '" name="sql" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Например: SELECT title, price FROM products ORDER BY price DESC LIMIT 2;" aria-describedby="sql-help-' + esc(t.id) + ' sql-feedback-' + esc(t.id) + '"' + (solved ? ' disabled' : '') + '>' + esc(s.sql || '') + '</textarea>' +
-      '<p class="field__help" id="sql-help-' + esc(t.id) + '">Кнопка «Выполнить SQL» запускает запрос в песочнице; Ctrl+Enter — выполнить с клавиатуры. Ошибка синтаксиса, опасный запрос без WHERE или неверный результат добавляют +1 ошибку.</p></div>' +
+      '<p class="field__help" id="sql-help-' + esc(t.id) + '">Кнопка «Выполнить SQL» запускает запрос в песочнице; Ctrl+Enter — выполнить с клавиатуры. Ошибка синтаксиса, опасный запрос без WHERE или неверный результат снижают баллы за задание на ' + WRONG_PENALTY + '.</p></div>' +
       '<div class="answer__actions"><button class="key key--primary" type="submit"' + (solved ? ' disabled' : '') + '>Выполнить SQL</button>' +
       '<button class="key key--quiet" type="button" data-sql-reset="1" data-sql-task="' + esc(t.id) + '"' + (solved ? ' disabled' : '') + '>Сбросить песочницу</button>' +
       '<span class="sql-kbd mono" aria-hidden="true">Ctrl+Enter</span></div></form></div>';
@@ -5266,16 +5350,16 @@ button, input, select, textarea { font: inherit; }
       html += '<div class="feedback sql-feedback" id="sql-feedback-' + esc(t.id) + '" role="status" aria-live="polite"></div>';
     }
     if (s.result) html += sqlResultHTML(s.result);
-    html += '<div class="sql-hints"><p class="sheet__label">Пошаговые подсказки <span class="sql-hints__cost">каждая открытая ступень: +1 ошибка</span></p><ol class="hint-list">';
+    html += '<div class="sql-hints"><p class="sheet__label">Пошаговые подсказки <span class="sql-hints__cost">1-я: −2 · 2-я: −3 · 3-я: −5 баллов; все три: −10</span></p><ol class="hint-list">';
     for (var i = 1; i <= 3; i++) {
       var opened = s.hintsOpened >= i;
       html += '<li class="hint-item' + (opened ? ' is-open' : '') + '" id="sql-hint-' + esc(t.id) + '-' + i + '">';
       if (opened) {
-        html += '<p class="hint-item__head"><span class="hint-item__no mono">' + i + '</span><span class="hint-item__title">' + (i === 3 ? 'Ступень 3 — эталонный SQL' : 'Ступень ' + i + ' — наводящая подсказка') + '</span><span class="hint-item__state">открыта</span></p>';
+        html += '<p class="hint-item__head"><span class="hint-item__no mono">' + i + '</span><span class="hint-item__title">' + esc(HINT_TITLES[i]) + '</span><span class="hint-item__state">открыта</span></p>';
         if (i === 3) html += '<div class="hint-item__sql">' + codeBlock('reference.sql', hints[i - 1], 'sql') + '</div>';
         else html += '<p class="hint-item__text">' + esc(hints[i - 1]) + '</p>';
       } else if (i === s.hintsOpened + 1 && !solved) {
-        html += '<button class="key key--quiet hint-btn" type="button" data-sql-hint="' + i + '" data-sql-task="' + esc(t.id) + '"><span class="hint-item__no mono">' + i + '</span><span>Открыть подсказку ' + i + ' из 3</span><span class="hint-btn__cost">(+1 ошибка)</span></button>';
+        html += '<button class="key key--quiet hint-btn" type="button" data-sql-hint="' + i + '" data-sql-task="' + esc(t.id) + '"><span class="hint-item__no mono">' + i + '</span><span>Открыть подсказку ' + i + ' из 3 — ' + esc(HINT_TITLES[i].replace(/^Ступень \d+ — /, '')) + '</span><span class="hint-btn__cost">(' + HINT_COST_LABELS[i] + ')</span></button>';
       } else {
         html += '<p class="hint-item__locked"><span class="hint-item__no mono">' + i + '</span><span>' + (solved ? 'Подсказка не открывалась' : 'Сначала откройте предыдущую ступень') + '</span></p>';
       }
@@ -5335,6 +5419,11 @@ button, input, select, textarea { font: inherit; }
     var fb = document.getElementById('sql-feedback-' + taskId);
     if (fb) { fb.setAttribute('tabindex', '-1'); fb.focus({ preventScroll: true }); }
   }
+  function l4PenaltyTitle(title, applied) {
+    if (applied <= 0) return title.replace(/Штраф −\d+ баллов\./, 'Штраф по заданию уже исчерпан.');
+    if (applied < WRONG_PENALTY) return title.replace(/Штраф −\d+ баллов/, 'Штраф −' + applied + ' баллов');
+    return title;
+  }
   function l4RunSql(taskId) {
     var t = BANK_BY_ID[taskId];
     if (isExamLocked() || !t || !t.diff || state.solved[taskId]) return;
@@ -5343,7 +5432,7 @@ button, input, select, textarea { font: inherit; }
     if (ta) s.sql = ta.value;
     var text = String(s.sql == null ? '' : s.sql).trim();
     if (!text) {
-      s.last = { tone: 'bad', title: 'Введите SQL-запрос.', text: 'Напишите запрос в поле выше и нажмите «Выполнить SQL». Ошибка не начислена.' };
+      s.last = { tone: 'bad', title: 'Введите SQL-запрос.', text: 'Напишите запрос в поле выше и нажмите «Выполнить SQL». Штраф не начислен.' };
       s.result = null;
       saveState();
       renderLevel();
@@ -5376,8 +5465,8 @@ button, input, select, textarea { font: inherit; }
         return;
       }
       s.last = { tone: 'bad', title: verdict.title, text: verdict.text };
-      saveState();
-      addMistake(4, 1);
+      var appliedVerdict = addPenalty(taskId, WRONG_PENALTY);
+      s.last.title = l4PenaltyTitle(s.last.title, appliedVerdict);
       saveState();
       renderLevel();
       l4FocusFeedback(taskId);
@@ -5390,14 +5479,14 @@ button, input, select, textarea { font: inherit; }
         var expl = kind === 'UPDATE'
           ? 'В команде UPDATE отсутствует условие WHERE, поэтому MySQL изменил бы столбцы во всех строках таблицы «' + e.table + '» без исключения. Песочница заблокировала запрос до выполнения, данные не пострадали. Добавьте условие WHERE (например, WHERE id = 1) и повторите запрос.'
           : 'В команде DELETE отсутствует условие WHERE, поэтому MySQL удалил бы все строки таблицы «' + e.table + '» без возможности быстро восстановить их. Песочница заблокировала запрос до выполнения, данные сохранены. Добавьте условие WHERE (например, WHERE id = 1) и повторите запрос.';
-        s.last = { tone: 'bad', title: 'Катастрофа предотвращена: ' + kind + ' без WHERE. Начислена 1 ошибка.', text: expl };
+        s.last = { tone: 'bad', title: 'Катастрофа предотвращена: ' + kind + ' без WHERE. Штраф −' + WRONG_PENALTY + ' баллов.', text: expl };
       } else if (e && e.isSqlError) {
-        s.last = { tone: 'bad', title: 'Ошибка SQL. Начислена 1 ошибка.', text: e.message + ' Исправьте запрос и выполните его снова; при необходимости сбросьте песочницу.' };
+        s.last = { tone: 'bad', title: 'Ошибка SQL. Штраф −' + WRONG_PENALTY + ' баллов.', text: e.message + ' Исправьте запрос и выполните его снова; при необходимости сбросьте песочницу.' };
       } else {
-        s.last = { tone: 'bad', title: 'Не удалось выполнить запрос. Начислена 1 ошибка.', text: 'Проверьте синтаксис SQL и имена таблиц/столбцов. ' + (e && e.message ? e.message : '') };
+        s.last = { tone: 'bad', title: 'Не удалось выполнить запрос. Штраф −' + WRONG_PENALTY + ' баллов.', text: 'Проверьте синтаксис SQL и имена таблиц/столбцов. ' + (e && e.message ? e.message : '') };
       }
-      saveState();
-      addMistake(4, 1);
+      var appliedCatch = addPenalty(taskId, WRONG_PENALTY);
+      s.last.title = l4PenaltyTitle(s.last.title, appliedCatch);
       saveState();
       renderLevel();
       l4FocusFeedback(taskId);
@@ -5410,11 +5499,11 @@ button, input, select, textarea { font: inherit; }
     n = Number(n);
     if (!(n >= 1 && n <= 3) || n !== s.hintsOpened + 1) return;
     s.hintsOpened = n;
-    addMistake(4, 1);
+    addPenalty(taskId, HINT_COSTS[n]);
     saveState();
     renderLevel();
     var pa = document.getElementById('pageAnnounce');
-    if (pa) pa.textContent = 'Открыта подсказка ' + n + ' из 3. Начислена 1 ошибка.';
+    if (pa) pa.textContent = 'Открыта подсказка ' + n + ' из 3. Штраф ' + HINT_COST_LABELS[n] + '. Баллы за задание: ' + taskMaxPoints(taskId) + ' из ' + POINTS_PER_TASK + '.';
     var el = document.getElementById('sql-hint-' + taskId + '-' + n);
     if (el) { el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }
   }
@@ -5487,7 +5576,7 @@ button, input, select, textarea { font: inherit; }
       if (t.type === '1A') {
         body += '<p class="sheet__brief">Дан фрагмент index.php с массивом $items. Вычислите значение ячейки и итог под таблицей.</p>';
         body += codeBlock('index.php', l1Code(t), 'php');
-        body += '<div class="sheet__asks"><p class="sheet__label">Что вычислить</p><ol class="asks"><li>Ячейка «' + esc(t.cell.label) + '» в строке «' + esc(t.rows[0][DOMAINS[t.domain].labelKey]) + '»: <code class="inline">' + esc(t.cell.expr) + '</code>.</li><li>Итог «' + esc(t.total.label) + '»: <code class="inline">' + esc(t.total.op + '(' + t.total.expr + ')') + '</code>.</li></ol></div>';
+        body += '<div class="sheet__asks"><p class="sheet__label">Что вычислить</p><ol class="asks"><li>Ячейка «' + esc(t.cell.label) + '» в строке «' + esc(t.rows[0][DOMAINS[t.domain].labelKey]) + '»: <code class="inline">' + esc(t.cell.expr) + '</code>.</li><li>Итог «' + esc(t.total.label) + '»: ' + l1TotalHTML(t) + '.</li></ol></div>';
         body += answerOneA(t, !!state.solved[t.id]);
       } else if (t.type === '1B') {
         body += '<p class="sheet__brief sheet__question">' + esc(t.q) + '</p>';
@@ -5590,8 +5679,7 @@ button, input, select, textarea { font: inherit; }
   function renderHud() {
     var locked = isExamLocked();
     $('#hudTicket').textContent = state.ticket.code;
-    $('#hudMistakes').textContent = String(state.mistakes);
-    $('#mistakesBox').classList.toggle('has-errors', state.mistakes > 0);
+    $('#hudPoints').textContent = totalPoints() + ' / ' + MAX_POINTS;
     var hudFinish = $('#btnFinishEarlyHud');
     if (hudFinish) {
       hudFinish.disabled = locked;
@@ -5626,7 +5714,7 @@ button, input, select, textarea { font: inherit; }
     $('#levelDesc').textContent = l.desc;
     $('#statTotal').textContent = String(l.count);
     $('#statSolved').textContent = solvedL + ' из ' + l.count;
-    $('#statMistakes').textContent = String(state.mistakesByLevel[l.n] || 0);
+    $('#statPoints').textContent = levelPoints(l.n) + ' / ' + (l.count * POINTS_PER_TASK);
     $('#statCardLink').hidden = l.n !== 5;
     $('#ledgerTitle').textContent = 'Задания этапа ' + l.code;
     $('#ledgerMeta').textContent = 'решено ' + solvedL + ' из ' + l.count;
@@ -5637,7 +5725,7 @@ button, input, select, textarea { font: inherit; }
       var solved = !!state.solved[id];
       return '<li class="ledger__item"><button class="task" type="button" data-task-id="' + esc(id) + '" aria-current="' + (sel ? 'true' : 'false') + '">' +
         '<span class="task__top"><span class="task__no mono">' + l.n + '.' + (i + 1) + '</span><span class="task__code mono">' + esc(id) + '</span>' + taskTags(l.n, t) +
-        '<span class="task__status' + (solved ? ' is-solved' : '') + '">' + (solved ? 'решено' : 'не решено') + '</span></span>' +
+        '<span class="task__status' + (solved ? ' is-solved' : '') + '">' + (solved ? 'решено · ' + taskPoints(id) + ' б.' : 'не решено') + '</span></span>' +
         '<span class="task__title">' + esc(taskTitle(l.n, t)) + '</span><span class="task__brief">' + esc(taskBrief(l.n, t)) + '</span></button></li>';
     }).join('');
     var selId = state.selected[l.n];
@@ -5653,7 +5741,7 @@ button, input, select, textarea { font: inherit; }
         lc.hidden = false;
         var completeHead = '<span class="level-complete__icon" aria-hidden="true">' + ICON_CHECK + '</span>' +
           '<div class="level-complete__text"><p class="level-complete__title">Этап ' + l.code + ' пройден: ' + solvedL + ' из ' + l.count + '.</p>' +
-          '<p class="level-complete__note">' + (l.n < 5 ? 'Все задания этапа решены, ошибки этапа учтены в итоговой карточке.' : 'Все задания билета выполнены. Итоговая карточка расположена ниже.') + '</p></div>';
+          '<p class="level-complete__note">' + (l.n < 5 ? 'Все задания этапа решены, баллы этапа учтены в итоговой карточке.' : 'Все задания билета выполнены. Итоговая карточка расположена ниже.') + '</p></div>';
         if (l.n < 5) {
           var nextL = LEVEL_BY_N[l.n + 1];
           lc.innerHTML = completeHead + '<button class="key" type="button" data-go-level="' + nextL.n + '">Перейти к этапу ' + nextL.code + '</button>';
@@ -5681,7 +5769,7 @@ button, input, select, textarea { font: inherit; }
         if (earlyTitle) earlyTitle.textContent = lockedNow ? 'Экзамен сдан' : 'Досрочное завершение экзамена';
         if (earlyNote) earlyNote.textContent = lockedNow
           ? 'Итоговая карточка зафиксирована. Ввод ответов и кнопки проверки заблокированы; вкладки уровней доступны для просмотра.'
-          : 'Можно завершить билет до истечения 01:30:00. За каждое нерешённое задание начисляется +1 штрафная ошибка.';
+          : 'Можно завершить билет до истечения 01:30:00. Нерешённые задания принесут 0 баллов.';
       }
     }
   }
@@ -5698,59 +5786,57 @@ button, input, select, textarea { font: inherit; }
     var finished = !!state.finishedAt;
     var ready = solved === TOTAL_TASKS;
     var penalty = locked ? clamp(Math.floor(Number(state.unsolvedPenalty) || 0), 0, TOTAL_TASKS) : 0;
-    var grade = gradeInfo(state.mistakes);
+    var points = totalPoints();
+    var potential = potentialPoints();
+    var rating = ratingPct(points);
+    var grade = gradeInfo(finished ? points : potential);
     var now = finished ? state.finishedAt : Date.now();
     var elapsedSec = Math.max(0, Math.floor((now - state.startedAt) / 1000));
     var over = finished && elapsedSec > EXAM_SECONDS;
     var domain = DOMAINS[state.ticket.matryoshkaDomain];
+    var lostPoints = Math.max(0, MAX_POINTS - points);
     var chip, lead;
     if (finished) {
       if (grade.tone === 'retake') chip = '<span class="status status--retake">' + ICON_ALERT + 'Пересдача</span>';
       else if (penalty > 0) chip = '<span class="status status--done">' + ICON_CHECK + 'Экзамен сдан досрочно</span>';
       else chip = '<span class="status status--done">' + ICON_CHECK + 'Экзамен завершён</span>';
       lead = 'Карточка зафиксирована ' + fmtDate(state.finishedAt) + ' в ' + fmtClock(state.finishedAt) + '.' +
-        (penalty > 0 ? ' Досрочное завершение: решено ' + solved + ' из ' + TOTAL_TASKS + ', штраф за ' + penalty + ' нерешённых заданий: +' + penalty + '.' : '');
+        (penalty > 0 ? ' Досрочное завершение: решено ' + solved + ' из ' + TOTAL_TASKS + ', нерешённых заданий: ' + penalty + ' — они принесли 0 баллов (потеряно ' + (penalty * POINTS_PER_TASK) + ' из ' + MAX_POINTS + ').' : '');
     } else {
       chip = '<span class="status status--draft">' + ICON_CLOCK + 'Предварительный просмотр</span>';
-      lead = 'Карточка станет итоговой после выполнения всех 34 заданий или досрочного завершения. Сейчас решено ' + solved + ' из 34.';
+      lead = 'Карточка станет итоговой после выполнения всех 34 заданий или досрочного завершения. Сейчас решено ' + solved + ' из 34, набрано ' + points + ' из ' + MAX_POINTS + ' баллов.';
     }
     var gradeNote;
     if (finished) {
       if (grade.tone === 'retake') {
-        gradeNote = 'Зачёт не выдан: ошибок ' + state.mistakes + ', порог 15. Решено ' + solved + ' из ' + TOTAL_TASKS + ', штраф за нерешённые +' + penalty + '.';
+        gradeNote = 'Зачёт не выдан: ' + points + ' из ' + MAX_POINTS + ' баллов (рейтинг ' + rating + '%), порог для оценки 3 — 190 баллов.' + (penalty > 0 ? ' Нерешённых заданий: ' + penalty + '.' : '');
       } else if (penalty > 0) {
-        gradeNote = 'Зачёт: решено ' + solved + ' из ' + TOTAL_TASKS + ', штраф за нерешённые +' + penalty + ', итого ошибок ' + state.mistakes + '.';
+        gradeNote = 'Зачёт: ' + points + ' из ' + MAX_POINTS + ' баллов (рейтинг ' + rating + '%); нерешённых заданий: ' + penalty + '.';
       } else {
-        gradeNote = 'Зачёт: 34 из 34 (100%).';
+        gradeNote = 'Зачёт: ' + points + ' из ' + MAX_POINTS + ' баллов (рейтинг ' + rating + '%).';
       }
     } else {
       gradeNote = ready
         ? 'Все 34 задания выполнены. Нажмите «Завершить экзамен», чтобы зафиксировать оценку.'
-        : 'Предварительно: при досрочном завершении нерешённые задания дадут +' + unsolved + ' к ошибкам (станет ' + state.mistakes + ' + ' + unsolved + ' = ' + (state.mistakes + unsolved) + ').';
+        : 'Предварительно: если решить оставшиеся задания без новых штрафов, получится ' + potential + ' из ' + MAX_POINTS + ' баллов; сейчас набрано ' + points + ' из ' + MAX_POINTS + '.';
     }
     var limitValue = finished ? (over ? 'лимит превышен' : 'уложился') : 'не сдано';
     var limitCls = finished ? (over ? ' is-bad' : ' is-ok') : '';
     var elapsedNote = finished ? (over ? 'сверх лимита ' + fmtHMS(elapsedSec - EXAM_SECONDS) : 'в пределах 01:30:00') : 'таймер идёт';
-    var penaltyValue, penaltyNote;
-    if (finished) {
-      penaltyValue = '+' + penalty;
-      penaltyNote = penalty > 0 ? 'за ' + penalty + ' нерешённых заданий' : 'нерешённых заданий нет';
-    } else {
-      penaltyValue = unsolved > 0 ? '—' : '+0';
-      penaltyNote = unsolved > 0 ? 'прогноз при досрочной сдаче: +' + unsolved : 'все задания решены';
-    }
-    var mistakesNote = finished ? (penalty > 0 ? 'включая штраф +' + penalty : 'штрафных ошибок нет') : (state.mistakes > 0 ? 'текущие ошибки' : 'ошибок пока нет');
+    var pointsNote = finished
+      ? (penalty > 0 ? 'нерешённые задания: 0 баллов' : 'потеряно ' + lostPoints + ' из ' + MAX_POINTS)
+      : 'по 10 баллов за задание, штрафы учтены';
+    var ratingNote = 'набрано ' + points + ' из ' + MAX_POINTS + ' баллов';
     var gradeSummaryClass = 'figure__value' + (grade.tone === 'retake' ? ' figure__value--status is-bad' : '');
-    var penaltyClass = 'figure__value mono' + (finished && penalty > 0 ? ' figure__value--penalty' : '');
     var levelRows = LEVELS.map(function (l) {
-      var m = state.mistakesByLevel[l.n] || 0;
-      return '<tr><td data-label="Этап">Ур. ' + l.n + '. ' + esc(l.short) + '</td><td data-label="Заданий" class="num mono">' + l.count + '</td><td data-label="Решено" class="num mono">' + solvedInLevel(l.n) + '</td><td data-label="Ошибки" class="num mono' + (m > 0 ? ' is-bad' : '') + '">' + m + '</td></tr>';
+      var lp = levelPoints(l.n), lmax = l.count * POINTS_PER_TASK;
+      return '<tr><td data-label="Этап">Ур. ' + l.n + '. ' + esc(l.short) + '</td><td data-label="Заданий" class="num mono">' + l.count + '</td><td data-label="Решено" class="num mono">' + solvedInLevel(l.n) + '</td><td data-label="Баллы" class="num mono">' + lp + ' / ' + lmax + '</td></tr>';
     }).join('');
     var scale = [
-      { key: '5', range: '0-4 ошибки', result: '5 (Отлично)' },
-      { key: '4', range: '5-9 ошибок', result: '4 (Хорошо)' },
-      { key: '3', range: '10-15 ошибок', result: '3 (Удовлетворительно)' },
-      { key: 'retake', range: 'больше 15 ошибок', result: 'Пересдача' }
+      { key: '5', range: '300–340 баллов', result: '5 (Отлично)' },
+      { key: '4', range: '250–299 баллов', result: '4 (Хорошо)' },
+      { key: '3', range: '190–249 баллов', result: '3 (Удовлетворительно)' },
+      { key: 'retake', range: '0–189 баллов', result: 'Пересдача' }
     ].map(function (s) {
       return '<tr class="' + (s.key === grade.scaleKey ? 'is-current' : '') + '"><td>' + s.range + '</td><td>' + s.result + '</td></tr>';
     }).join('');
@@ -5758,19 +5844,17 @@ button, input, select, textarea { font: inherit; }
       return '<div><dt>Ур. ' + l.n + '</dt><dd>' + state.ticket.ids[l.n].map(function (id) { return '<span class="mono">' + esc(id) + '</span>'; }).join(' ') + '</dd></div>';
     }).join('');
     var levelPenaltyNote = finished && penalty > 0
-      ? '<p class="grade__note">В ошибки этапов включён штраф +1 за каждое нерешённое задание этапа (всего +' + penalty + ').</p>'
+      ? '<p class="grade__note">Нерешённые задания не приносят баллов: ' + penalty + ' × ' + POINTS_PER_TASK + ' = −' + (penalty * POINTS_PER_TASK) + ' баллов.</p>'
       : '';
     var actions = '', hint = '';
     if (finished) {
       if (grade.tone === 'retake') {
-        hint = penalty > 0
-          ? 'Ошибок больше 15: назначена пересдача, в том числе из-за штрафа +' + penalty + ' за нерешённые задания. Сгенерируйте новый билет, чтобы начать заново.'
-          : 'Ошибок больше 15: назначена пересдача. Сгенерируйте новый билет, чтобы начать заново.';
+        hint = 'Набрано ' + points + ' из ' + MAX_POINTS + ' баллов — это ниже порога 190. Назначена пересдача. Сгенерируйте новый билет, чтобы начать заново.';
         actions = '<button class="key key--primary" id="btnRetake" type="button">Сгенерировать новый билет</button><button class="key" id="btnPrint" type="button">Печать карточки</button>';
       } else {
         hint = penalty > 0
-          ? 'Экзамен завершён досрочно. Оценка выставлена по шкале ПМ.05 с учётом штрафа +' + penalty + ' за нерешённые задания.'
-          : 'Экзамен завершён. Оценка выставлена по шкале ПМ.05.';
+          ? 'Экзамен завершён досрочно. Оценка выставлена по шкале ПМ.05: ' + points + ' из ' + MAX_POINTS + ' баллов.'
+          : 'Экзамен завершён. Оценка выставлена по шкале ПМ.05: ' + points + ' из ' + MAX_POINTS + ' баллов.';
         actions = '<button class="key" id="btnPrint" type="button">Печать карточки</button>';
       }
     } else {
@@ -5787,9 +5871,9 @@ button, input, select, textarea { font: inherit; }
         '<div class="final__ticket"><span class="final__label">Билет</span><span class="final__ticket-no mono">' + esc(state.ticket.code) + '</span><span class="final__label">Домен «Матрёшки»</span><span class="final__ticket-domain"><span class="mono">' + esc(domain.code) + '</span>, ' + esc(domain.name) + '</span></div>' +
       '</div>' +
       '<div class="figures figures--result" aria-label="Итоги экзамена">' +
-        '<div class="figure"><span class="figure__label">Решено</span><span class="figure__value mono" id="finalSolved">' + solved + ' / ' + TOTAL_TASKS + '</span><span class="figure__note">' + (finished ? (penalty > 0 ? 'нерешённых: ' + penalty : 'все задания выполнены') : 'нерешённых: ' + unsolved) + '</span></div>' +
-        '<div class="figure"><span class="figure__label">Штраф за нерешённые</span><span class="' + penaltyClass + '" id="finalPenalty">' + penaltyValue + '</span><span class="figure__note">' + penaltyNote + '</span></div>' +
-        '<div class="figure"><span class="figure__label">Итого ошибок</span><span class="figure__value mono' + (state.mistakes > 0 ? ' is-bad' : '') + '" id="finalMistakes">' + state.mistakes + '</span><span class="figure__note">' + mistakesNote + '</span></div>' +
+        '<div class="figure"><span class="figure__label">Решено</span><span class="figure__value mono" id="finalSolved">' + solved + ' / ' + TOTAL_TASKS + '</span><span class="figure__note">' + (finished ? (penalty > 0 ? 'нерешённых: ' + penalty + ' (0 баллов)' : 'все задания выполнены') : 'нерешённых: ' + unsolved) + '</span></div>' +
+        '<div class="figure"><span class="figure__label">Баллы</span><span class="figure__value mono" id="finalPoints">' + points + ' / ' + MAX_POINTS + '</span><span class="figure__note">' + pointsNote + '</span></div>' +
+        '<div class="figure"><span class="figure__label">Рейтинг</span><span class="figure__value mono" id="finalRating">' + rating + '%</span><span class="figure__note">' + ratingNote + '</span></div>' +
         '<div class="figure"><span class="figure__label">Оценка</span><span class="' + gradeSummaryClass + '" id="finalGrade">' + esc(grade.mark) + '</span><span class="figure__note">' + esc(grade.label) + '</span></div>' +
       '</div>' +
       '<div class="figures" aria-label="Хронометраж экзамена">' +
@@ -5799,8 +5883,8 @@ button, input, select, textarea { font: inherit; }
         '<div class="figure"><span class="figure__label">Лимит 01:30:00</span><span class="figure__value figure__value--status' + limitCls + '">' + limitValue + '</span><span class="figure__note">5400 секунд</span></div>' +
       '</div>' +
       '<div class="final__grid">' +
-        '<div><h3>Ошибки по уровням</h3><table class="tbl tbl--levels tbl--stack"><thead><tr><th>Этап</th><th class="num">Заданий</th><th class="num">Решено</th><th class="num">Ошибки</th></tr></thead><tbody>' + levelRows + '</tbody><tfoot><tr><td data-label="Итого">Итого</td><td data-label="Заданий" class="num mono">' + TOTAL_TASKS + '</td><td data-label="Решено" class="num mono">' + solved + '</td><td data-label="Ошибки" class="num mono' + (state.mistakes > 0 ? ' is-bad' : '') + '">' + state.mistakes + '</td></tr></tfoot></table>' + levelPenaltyNote + '</div>' +
-        '<div><h3>Итоговая оценка</h3><div class="grade"><span class="grade__mark' + (grade.tone === 'retake' ? ' is-retake' : '') + '">' + esc(grade.mark) + '</span><span class="grade__label">' + esc(grade.tone === 'retake' ? 'Порог 15 ошибок превышен' : grade.label) + '</span></div><p class="grade__note">' + gradeNote + '</p><table class="tbl tbl--scale"><tbody>' + scale + '</tbody></table></div>' +
+        '<div><h3>Баллы по уровням</h3><table class="tbl tbl--levels tbl--stack"><thead><tr><th>Этап</th><th class="num">Заданий</th><th class="num">Решено</th><th class="num">Баллы</th></tr></thead><tbody>' + levelRows + '</tbody><tfoot><tr><td data-label="Итого">Итого</td><td data-label="Заданий" class="num mono">' + TOTAL_TASKS + '</td><td data-label="Решено" class="num mono">' + solved + '</td><td data-label="Баллы" class="num mono">' + points + ' / ' + MAX_POINTS + '</td></tr></tfoot></table>' + levelPenaltyNote + '</div>' +
+        '<div><h3>Итоговая оценка</h3><div class="grade"><span class="grade__mark' + (grade.tone === 'retake' ? ' is-retake' : '') + '">' + esc(grade.mark) + '</span><span class="grade__label">' + esc(grade.tone === 'retake' ? 'Ниже порога 190 баллов' : grade.label) + '</span></div><p class="grade__note">' + gradeNote + '</p><table class="tbl tbl--scale"><tbody>' + scale + '</tbody></table></div>' +
       '</div>' +
       '<div class="final__codes"><h3>Коды заданий билета</h3><dl class="codes">' + codes + '</dl></div>' +
       '<div class="final__actions">' + actions + '<p class="final__hint">' + esc(hint) + '</p></div>';
@@ -5944,17 +6028,17 @@ button, input, select, textarea { font: inherit; }
     var unsolvedEl = $('#dlgFinishUnsolved');
     if (unsolvedEl) unsolvedEl.textContent = String(stats.unsolved);
     var penaltyEl = $('#dlgFinishPenalty');
-    if (penaltyEl) penaltyEl.textContent = '+' + stats.unsolved;
+    if (penaltyEl) penaltyEl.textContent = stats.lostUnsolved > 0 ? '−' + stats.lostUnsolved : '0';
     var totalEl = $('#dlgFinishTotal');
-    if (totalEl) totalEl.textContent = String(stats.total);
+    if (totalEl) totalEl.textContent = stats.points + ' / ' + stats.maxPoints;
     var warningEl = $('#dlgFinishWarning');
     if (warningEl) {
       if (stats.unsolved > 0) {
         warningEl.classList.remove('finish-warning--clear');
-        warningEl.textContent = 'За каждую нерешённую задачу будет начислено +1 штрафная ошибка. Сейчас ошибок: ' + stats.current + ', нерешённых задач: ' + stats.unsolved + ' — итого станет ' + stats.current + ' + ' + stats.unsolved + ' = ' + stats.total + '.';
+        warningEl.textContent = 'Нерешённые задания не приносят баллов: ' + stats.unsolved + ' × ' + POINTS_PER_TASK + ' = −' + stats.lostUnsolved + '. Итоговые баллы при завершении: ' + stats.points + ' из ' + stats.maxPoints + ' (рейтинг ' + stats.rating + '%).';
       } else {
         warningEl.classList.add('finish-warning--clear');
-        warningEl.textContent = 'Нерешённых задач нет, поэтому штрафные ошибки не начисляются: итоговое число ошибок останется ' + stats.current + ' (' + stats.current + ' + 0 = ' + stats.current + ').';
+        warningEl.textContent = 'Нерешённых заданий нет. Итоговые баллы: ' + stats.points + ' из ' + stats.maxPoints + ' (рейтинг ' + stats.rating + '%).';
       }
     }
     var confirmBtn = $('#btnConfirmFinishEarly');
@@ -5966,8 +6050,9 @@ button, input, select, textarea { font: inherit; }
     var now = state.finishedAt || Date.now();
     var elapsed = Math.max(0, Math.floor((now - state.startedAt) / 1000));
     var rem = Math.max(0, Math.ceil((state.endTimestamp - now) / 1000));
-    $('#dlgNewSummary').textContent = 'Билет ' + state.ticket.code + ': решено ' + solved + ' из 34, ошибок ' + state.mistakes + ', прошло ' + fmtHMS(elapsed) + ', осталось ' + fmtHMS(rem) + '.';
-    $('#dlgNewNote').textContent = 'При подтверждении прогресс, ошибки, ответы и таймер будут сброшены. Новый билет получит другой номер и другие ID заданий: набор прошлого билета сохраняется в localStorage (pm05_last_ticket_v1) и исключается из выборки.';
+    var points = totalPoints();
+    $('#dlgNewSummary').textContent = 'Билет ' + state.ticket.code + ': решено ' + solved + ' из 34, баллов ' + points + ' из ' + MAX_POINTS + ' (рейтинг ' + ratingPct(points) + '%), прошло ' + fmtHMS(elapsed) + ', осталось ' + fmtHMS(rem) + '.';
+    $('#dlgNewNote').textContent = 'При подтверждении прогресс, штрафы, ответы и таймер будут сброшены. Новый билет получит другой номер и другие ID заданий: набор прошлого билета сохраняется в localStorage (pm05_last_ticket_v1) и исключается из выборки.';
     var dlg = $('#dlgNewTicket');
     if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
   }
@@ -6016,7 +6101,7 @@ button, input, select, textarea { font: inherit; }
         'WHERE фильтрует строки до группировки, HAVING фильтрует группы после GROUP BY.',
         'Пустое значение ищут через IS NULL, а не = NULL.',
         'INNER JOIN оставляет только совпадения, LEFT JOIN сохраняет все строки левой таблицы.',
-        'DELETE FROM удаляет строки, DROP TABLE удаляет таблицу целиком; UPDATE и DELETE без WHERE в песочнице блокируются (+1 ошибка).'
+        'DELETE FROM удаляет строки, DROP TABLE удаляет таблицу целиком; UPDATE и DELETE без WHERE в песочнице блокируются (штраф −10 баллов).'
       ]
     },
     {
@@ -6263,22 +6348,6 @@ button, input, select, textarea { font: inherit; }
       drawNewTicket();
     }
   }
-
-  window.PM05 = {
-    getState: function () { return state; },
-    drawNewTicket: drawNewTicket,
-    markSolved: function (taskId) { if (!isExamLocked()) setSolved(taskId, true); },
-    markAllSolved: function () {
-      if (isExamLocked()) return;
-      allIdsOfTicket(state.ticket).forEach(function (id) { state.solved[id] = true; });
-      saveState(); renderAll();
-      maybeAutoSubmit();
-    },
-    addMistake: addMistake,
-    finishExam: finishExam,
-    finishEarly: finalizeExam,
-    goLevel: goLevel
-  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
